@@ -1,0 +1,5 @@
+{
+  "packages": [
+    "npm:@undervoke/dinyd@0.8.0"
+  ]
+}
