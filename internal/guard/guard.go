@@ -6,11 +6,10 @@
 // user allows it (ytif allow), duration refusals lift; an agent's own ytif
 // allow is always refused, so the permission stays the user's.
 //
-// It reads a PreToolUse hook payload ({"cwd":...,"tool_input":{"command":...}})
-// and answers with the Claude Code and Codex deny decision. Anything it
-// cannot read or parse is allowed: the gates, not the guard, are the
-// authority. A refusal it cannot record is still refused, and the failure
-// goes to stderr.
+// Agent Protocol Kit reads the event of each host and writes the answer it
+// expects. Anything the guard cannot read or parse is allowed: the gates, not
+// the guard, are the authority. A refusal it cannot record is still refused,
+// and the failure goes to stderr.
 package guard
 
 import (
@@ -24,6 +23,9 @@ import (
 
 	"mvdan.cc/sh/v3/syntax"
 
+	"github.com/undervoke/agent-protocol-kit/hook"
+	"github.com/undervoke/agent-protocol-kit/session"
+	"github.com/undervoke/agent-protocol-kit/tool"
 	"github.com/undervoke/ytif/internal/gateconf"
 	"github.com/undervoke/ytif/internal/gitx"
 	"github.com/undervoke/ytif/internal/record"
@@ -35,9 +37,27 @@ const (
 	allowRefusal    = "(YTiF) Only the user can lift this limit. Run a narrower verification for your changes."
 )
 
-// Run handles one hook invocation. It always succeeds; a refusal is the
-// decision it prints.
-func Run(stdin io.Reader, stdout, stderr io.Writer) {
+// Run answers one hook event of the surface. On an error the host allows the
+// command.
+func Run(surface session.Surface, stdin io.Reader, stdout, stderr io.Writer) error {
+	return hook.Serve(surface, stdin, stdout, func(event hook.Event) (hook.Reply, error) {
+		if event.Tool == nil {
+			return hook.Reply{}, nil
+		}
+		for _, target := range tool.Identify(surface, event.Tool.Call, nil) {
+			if reason := judge(event.CWD, target.Command, stderr); reason != "" {
+				return hook.Reply{Decision: hook.Deny, Reason: reason}, nil
+			}
+		}
+		return hook.Reply{}, nil
+	})
+}
+
+// RunPreToolUse handles the payload of the Kilo and OpenCode v1 plugins, which
+// Agent Protocol Kit does not cover, and of the Claude Code and Codex hooks an
+// earlier init registered without --host. It always succeeds; a refusal is
+// the decision it prints.
+func RunPreToolUse(stdin io.Reader, stdout, stderr io.Writer) {
 	runHook(stdin, stdout, stderr, false)
 }
 
@@ -66,9 +86,8 @@ func runHook(stdin io.Reader, stdout, stderr io.Writer, cursor bool) {
 		}
 		return
 	}
-	g := &guard{cwd: payload.Cwd}
-	runner, reason, basis, recCommon := g.refused(command)
-	if runner == "" {
+	reason := judge(payload.Cwd, command, stderr)
+	if reason == "" {
 		if cursor {
 			_ = json.NewEncoder(stdout).Encode(map[string]string{"permission": "allow"})
 		}
@@ -83,7 +102,16 @@ func runHook(stdin io.Reader, stdout, stderr io.Writer, cursor bool) {
 			"permissionDecisionReason": reason,
 		}})
 	}
-	common := recCommon
+}
+
+// judge returns why the guard refuses a command that starts in cwd, after
+// recording the refusal, or "".
+func judge(cwd, command string, stderr io.Writer) string {
+	g := &guard{cwd: cwd}
+	runner, reason, basis, common := g.refused(command)
+	if runner == "" {
+		return ""
+	}
 	if common == "" {
 		var err error
 		common, err = g.commonDir()
@@ -98,6 +126,7 @@ func runHook(stdin io.Reader, stdout, stderr io.Writer, cursor bool) {
 	} else {
 		fmt.Fprintf(stderr, "(YTiF) refusal not recorded: no repository\n")
 	}
+	return reason
 }
 
 // guard judges one command from the hook's working directory.

@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/undervoke/agent-protocol-kit/session"
 	"github.com/undervoke/ytif/internal/allow"
 	"github.com/undervoke/ytif/internal/board"
 	"github.com/undervoke/ytif/internal/check"
@@ -378,10 +379,19 @@ func given(fs *flag.FlagSet, name string) bool {
 	return set
 }
 
+// guardSurfaces are the hosts whose events Agent Protocol Kit reads. The codex
+// host is also Codex CLI, which runs the hooks of the same file.
+var guardSurfaces = map[string]session.Surface{
+	"claude-code": session.ClaudeCode,
+	"codex":       session.CodexDesktop,
+	"opencode":    session.OpenCode,
+	"pi":          session.Pi,
+}
+
 func runGuard(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("guard", flag.ContinueOnError)
 	fs.SetOutput(stderr)
-	host := fs.String("host", "", "cursor for Cursor's beforeShellExecution format (default: PreToolUse)")
+	host := fs.String("host", "", "the agent whose event to read: claude-code, codex, opencode, pi, or cursor (default: a bare PreToolUse payload)")
 	if err := fs.Parse(args); err != nil {
 		if err == flag.ErrHelp {
 			return gate.ExitPass
@@ -392,12 +402,19 @@ func runGuard(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		return usageError(stderr, fs, "takes no positional arguments")
 	}
 	switch *host {
-	case "", "claude-code", "codex":
-		guard.Run(stdin, stdout, stderr)
+	case "":
+		guard.RunPreToolUse(stdin, stdout, stderr)
 	case "cursor":
 		guard.RunCursor(stdin, stdout, stderr)
 	default:
-		return usageError(stderr, fs, "unknown host: "+*host)
+		surface, ok := guardSurfaces[*host]
+		if !ok {
+			return usageError(stderr, fs, "unknown host: "+*host)
+		}
+		if err := guard.Run(surface, stdin, stdout, stderr); err != nil {
+			fmt.Fprintf(stderr, "ytif guard: %v\n", err)
+			return gate.ExitFail // hosts read ExitUsage as a refusal
+		}
 	}
 	return gate.ExitPass
 }

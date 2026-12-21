@@ -13,7 +13,7 @@ without a stated reason fail the gate.
 ## Install
 
 Pin ytif per project, so hooks, CI, and every clone run the same version
-(Go 1.25 or later):
+(Go 1.27 or later):
 
 ```sh
 go get -tool github.com/undervoke/ytif/cmd/ytif@v0.18.0
@@ -54,7 +54,7 @@ into a GitHub workflow, registers the agent guard for the selected hosts, and
 stores `--jobs N`, or the count it prompts for, as this machine's gate process
 limit. <!-- dinyd: internal/initcmd/initcmd.go#Run s1:0310ed3bed4b7f49 -->
 In ytif's own repository, init registers the checkout's command for gates. <!-- dinyd: internal/initcmd/initcmd.go#pinStep s1:cc8001f009c097c4 -->
-Agent guards in this repository use the installed ytif release on PATH, keeping their executable independent of source edits. <!-- dinyd: internal/initcmd/initcmd.go#plan s1:8fbb7f788c518487 -->
+Agent guards in this repository use the installed ytif release on PATH, keeping their executable independent of source edits. <!-- dinyd: internal/initcmd/initcmd.go#plan s1:cdcd51dae2ca2e45 -->
 Run `lefthook install`, then follow the approval steps init prints for each
 host.
 
@@ -386,7 +386,7 @@ registered by `ytif init` for the selected hosts:
 |---|---|
 | Claude Code | `.claude/settings.json`, `PreToolUse` |
 | Codex | `.codex/hooks.json`, `PreToolUse` |
-| OpenCode | `.opencode/plugins/ytif-guard.ts` |
+| OpenCode | `.opencode/plugins/ytif-guard.ts`, which loads `.opencode/ytif/guard.ts` on v2 |
 | Kilo Code | `.kilo/plugin/ytif-guard.ts` |
 | Cursor | `.cursor/hooks.json`, `beforeShellExecution` |
 | Pi | `.pi/extensions/ytif-guard.ts` |

@@ -26,6 +26,9 @@ import (
 
 	"go.yaml.in/yaml/v3"
 
+	"github.com/undervoke/agent-protocol-kit/hook"
+	"github.com/undervoke/agent-protocol-kit/session"
+	"github.com/undervoke/agent-protocol-kit/tool"
 	"github.com/undervoke/ytif/integrations"
 	"github.com/undervoke/ytif/internal/check"
 	"github.com/undervoke/ytif/internal/gate"
@@ -41,7 +44,6 @@ const (
 	// refusal, and go exits 2 when it cannot run the tool, so a guard that
 	// cannot start would refuse every command, the way back included.
 	failOpen                    = " || exit 1"
-	installedGuardCommand       = "ytif guard"
 	cursorGuardCommand          = "go tool ytif guard --host cursor" + failOpen
 	installedCursorGuardCommand = "ytif guard --host cursor"
 	workflowFile                = ".github/workflows/ytif.yml"
@@ -50,8 +52,11 @@ const (
 	codexRel    = ".codex/hooks.json"
 	cursorRel   = ".cursor/hooks.json"
 	opencodeRel = ".opencode/plugins/ytif-guard.ts"
-	kiloRel     = ".kilo/plugin/ytif-guard.ts"
-	piRel       = ".pi/extensions/ytif-guard.ts"
+	// opencodeV2Rel is outside the plugins directory, where OpenCode would load
+	// it a second time.
+	opencodeV2Rel = ".opencode/ytif/guard.ts"
+	kiloRel       = ".kilo/plugin/ytif-guard.ts"
+	piRel         = ".pi/extensions/ytif-guard.ts"
 )
 
 // guardRoots is the directory each Claude-style hooks file's go-tool guard
@@ -63,10 +68,17 @@ var guardRoots = map[string]string{
 	codexRel:  `"$(git rev-parse --show-toplevel)"`,
 }
 
-// pinnedGuardCommand is the go-tool guard command for a Claude-style hooks
-// file.
-func pinnedGuardCommand(rel string) string {
-	return "go -C " + guardRoots[rel] + " tool ytif guard" + failOpen
+// guardHosts is the --host value of each Claude-style hooks file.
+var guardHosts = map[string]string{claudeRel: "claude-code", codexRel: "codex"}
+
+// guardCommand is the guard command for a Claude-style hooks file: the
+// installed ytif in ytif's own module, the pinned tool elsewhere.
+func guardCommand(rel string, local bool) string {
+	guard := "ytif guard --host " + guardHosts[rel]
+	if local {
+		return guard
+	}
+	return "go -C " + guardRoots[rel] + " tool " + guard + failOpen
 }
 
 // hostSlugs are the accepted --hosts values, in display order.
@@ -565,6 +577,7 @@ func plan(root string, hosts []string, local bool) ([]file, []error) {
 	}
 	if containsHost(hosts, "opencode") {
 		add(plugin(root, opencodeRel, integrations.OpenCode, local))
+		add(boundPlugin(root, opencodeV2Rel, session.OpenCode, local))
 	}
 	if containsHost(hosts, "kilo") {
 		add(plugin(root, kiloRel, integrations.Kilo, local))
@@ -573,7 +586,7 @@ func plan(root string, hosts []string, local bool) ([]file, []error) {
 		add(cursorHookConfig(root, local))
 	}
 	if containsHost(hosts, "pi") {
-		add(plugin(root, piRel, integrations.Pi, local))
+		add(boundPlugin(root, piRel, session.Pi, local))
 	}
 	return files, errs
 }
@@ -1436,10 +1449,7 @@ func hookConfig(root, rel string, local bool) (file, error) {
 			return file{}, fmt.Errorf("%s: hooks.PreToolUse is not a list", rel)
 		}
 	}
-	want := pinnedGuardCommand(rel)
-	if local {
-		want = installedGuardCommand
-	}
+	want := guardCommand(rel, local)
 	found, sites := scanHooks(pre, rel, local)
 	if found && len(sites) == 0 {
 		return file{path: rel, want: data, status: "unchanged"}, nil
@@ -1578,10 +1588,10 @@ const (
 	goToolGuard
 )
 
-// shellGuard reduces a shell-form hook command to the guard's words, and
-// reports which guardRoots directory a go-tool guard passes to go -C and
-// whether the command ends in failOpen.
-func shellGuard(command string) (f []string, root string, open bool) {
+// shellGuard reduces a shell-form hook command to the guard's words and its
+// --host value, and reports which guardRoots directory a go-tool guard passes
+// to go -C and whether the command ends in failOpen.
+func shellGuard(command string) (f []string, host, root string, open bool) {
 	command, open = strings.CutSuffix(strings.TrimSpace(command), failOpen)
 	exe, rest, _ := strings.Cut(strings.TrimSpace(command), " ")
 	if path.Base(strings.Trim(exe, `"'`)) == "go" {
@@ -1592,7 +1602,8 @@ func shellGuard(command string) (f []string, root string, open bool) {
 			}
 		}
 	}
-	return guardFields(command, nil), root, open
+	f, host = cutHost(guardFields(command, nil))
+	return f, host, root, open
 }
 
 // guardFields splits command with args into words. Shell form trims quotes
@@ -1600,8 +1611,8 @@ func shellGuard(command string) (f []string, root string, open bool) {
 func guardFields(command string, args json.RawMessage) []string {
 	if args == nil {
 		f := strings.Fields(command)
-		if len(f) >= 2 {
-			f[len(f)-2] = strings.Trim(f[len(f)-2], `"'`)
+		for i := range f {
+			f[i] = strings.Trim(f[i], `"'`)
 		}
 		return f
 	}
@@ -1612,27 +1623,18 @@ func guardFields(command string, args json.RawMessage) []string {
 	return append([]string{command}, argv...)
 }
 
-// cursorFields strips the Cursor host flag from command and trims quotes,
-// or returns nil when the flag is absent.
-func cursorFields(command string) []string {
-	f := strings.Fields(command)
-	if len(f) == 0 {
-		return nil
+// cutHost splits a trailing --host flag off the words of a command.
+func cutHost(f []string) (rest []string, host string) {
+	n := len(f)
+	if n >= 2 && (f[n-2] == "--host" || f[n-2] == "-host") {
+		return f[:n-2], f[n-1]
 	}
-	trim := func(s string) string { return strings.Trim(s, `"'`) }
-	last := trim(f[len(f)-1])
-	switch {
-	case last == "cursor" && len(f) >= 2 && (trim(f[len(f)-2]) == "--host" || trim(f[len(f)-2]) == "-host"):
-		f = f[:len(f)-2]
-	case last == "--host=cursor" || last == "-host=cursor":
-		f = f[:len(f)-1]
-	default:
-		return nil
+	if n >= 1 {
+		if flag, host, ok := strings.Cut(f[n-1], "="); ok && (flag == "--host" || flag == "-host") {
+			return f[:n-1], host
+		}
 	}
-	for i := range f {
-		f[i] = trim(f[i])
-	}
-	return f
+	return f, ""
 }
 
 // guardFormOf reports how fields start the ytif guard: directly as ytif, or
@@ -1687,7 +1689,7 @@ func foreground(h hookEntry, rel string) bool {
 // scanHooks decodes each PreToolUse group once and reports whether any
 // foreground Bash hook runs the guard, and where the go-tool guards to
 // rewrite are: every one in ytif's own module, elsewhere each shell-form one
-// lacking this file's root or failOpen. A missing matcher selects every
+// lacking this file's host, root or failOpen. A missing matcher selects every
 // tool, including Bash.
 func scanHooks(pre []json.RawMessage, rel string, local bool) (bool, []hookSite) {
 	var found bool
@@ -1705,16 +1707,17 @@ func scanHooks(pre []json.RawMessage, rel string, local bool) (bool, []hookSite)
 				continue
 			}
 			execForm := h.Args != nil
-			f, root, open := guardFields(h.Command, h.Args), "", false
+			f, host := cutHost(guardFields(h.Command, h.Args))
+			root, open := "", false
 			if !execForm {
-				f, root, open = shellGuard(h.Command)
+				f, host, root, open = shellGuard(h.Command)
 			}
 			switch guardFormOf(f) {
 			case directGuard:
 				found = true
 			case goToolGuard:
 				found = true
-				if local || (!execForm && (root != guardRoots[rel] || !open)) {
+				if local || (!execForm && (host != guardHosts[rel] || root != guardRoots[rel] || !open)) {
 					sites = append(sites, hookSite{i, j, execForm})
 				}
 			}
@@ -1742,7 +1745,7 @@ func migrateHooks(pre []json.RawMessage, sites []hookSite, want string) ([]json.
 	if err != nil {
 		return nil, err
 	}
-	execArgs, err := marshal([]string{"guard"})
+	execArgs, err := marshal([]string{"guard", "--host", guardHosts[claudeRel]})
 	if err != nil {
 		return nil, err
 	}
@@ -1810,7 +1813,11 @@ func scanCursor(list []json.RawMessage, local bool) (bool, []int) {
 			continue
 		}
 		command, open := strings.CutSuffix(strings.TrimSpace(item.Command), failOpen)
-		switch guardFormOf(cursorFields(command)) {
+		f, host := cutHost(guardFields(command, nil))
+		if host != "cursor" {
+			continue
+		}
+		switch guardFormOf(f) {
 		case directGuard:
 			found = true
 		case goToolGuard:
@@ -1858,6 +1865,21 @@ func plugin(root, rel, src string, local bool) (file, error) {
 		return compare(root, rel, []byte(src))
 	}
 	return compare(root, rel, []byte(strings.Replace(src, from, to, 1)))
+}
+
+// boundPlugin writes the plugin that Agent Protocol Kit generates for the
+// surface. It starts ytif as plugin does.
+func boundPlugin(root, rel string, surface session.Surface, local bool) (file, error) {
+	command := []string{"ytif", "guard", "--host", string(surface)}
+	if !local {
+		command = append([]string{"go", "tool"}, command...)
+	}
+	registration, err := hook.Bind(surface, hook.Binding{Name: "ytif-guard", Command: command,
+		Events: []hook.Name{hook.BeforeTool}, Tools: tool.Names(surface, tool.Target{Builtin: "shell"}, nil)})
+	if err != nil {
+		return file{}, fmt.Errorf("%s: %w", rel, err)
+	}
+	return compare(root, rel, []byte(registration.Content))
 }
 
 // lefthookInstalled reports whether the pre-commit and pre-push git hooks,

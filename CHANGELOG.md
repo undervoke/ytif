@@ -7,6 +7,15 @@ module proxy may already have cached that version.
 
 ## [Unreleased]
 
+### Changed
+
+- **Breaking:** ytif needs Go 1.27 or later.
+- Agent Protocol Kit reads and answers the hook events of Claude Code, Codex, OpenCode v2 and Pi, and generates the OpenCode v2 and Pi plugins. The OpenCode registration now has a second file, `.opencode/ytif/guard.ts`; commit both. Kilo, OpenCode v1 and Cursor are unchanged.
+
+### Upgrade
+
+Rerun `ytif init` to register the guards with `--host` and to regenerate the plugins. Guards an earlier version registered keep working.
+
 ## [0.18.0] - 2026-11-10
 
 ### Added

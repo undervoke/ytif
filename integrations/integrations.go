@@ -1,5 +1,5 @@
-// Package integrations holds the guard plugins for agents whose hooks are
-// code rather than configuration, so ytif init can write them.
+// Package integrations holds the guard plugins for agents that Agent Protocol
+// Kit does not cover, so ytif init can write them.
 package integrations
 
 import _ "embed"
@@ -9,6 +9,4 @@ var (
 	OpenCode string
 	//go:embed kilo/ytif-guard.ts
 	Kilo string
-	//go:embed pi/ytif-guard.ts
-	Pi string
 )
