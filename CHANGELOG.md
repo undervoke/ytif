@@ -7,14 +7,20 @@ module proxy may already have cached that version.
 
 ## [Unreleased]
 
+## [0.19.0] - 2026-12-21
+
 ### Changed
 
+- **Breaking:** the ledger is now version 4, and ytif no longer loads a version 3 one: the gates fail and name fields such as `skip-push` as unknown until it is migrated. `push: true` or `push: false` on a verification replaces `skip-push`, and `gate.push.default` (`include` or `exclude`) decides for the others.
+- **Breaking:** push uses the CI scopes, those of the profile named by `gate.push.ci-profile` or else the common ones, so that both test the same thing. `gate.push.scope` and `scope.push` are gone.
 - **Breaking:** ytif needs Go 1.27 or later.
+- A push that selects no verification reports that nothing ran and is recorded as skipped, not as passed.
 - Agent Protocol Kit reads and answers the hook events of Claude Code, Codex, OpenCode v2 and Pi, and generates the OpenCode v2 and Pi plugins. The OpenCode registration now has a second file, `.opencode/ytif/guard.ts`; commit both. Kilo, OpenCode v1 and Cursor are unchanged.
 
 ### Upgrade
 
-Rerun `ytif init` to register the guards with `--host` and to regenerate the plugins. Guards an earlier version registered keep working.
+1. Raise the pin and run `ytif migrate`. It converts the ledger and its included files, and keeps comments, anchors and explicit push choices. It also reformats them, so review the result with `git diff -w`. Where a verification's push scope would change, it lists it and writes nothing: set the CI scope you want for both, then run it again.
+2. Rerun `ytif init` to register the guards with `--host` and to regenerate the plugins. Guards an earlier version registered keep working.
 
 ## [0.18.0] - 2026-11-10
 
@@ -296,7 +302,8 @@ Existing `version: 2` inventories remain compatible. `commands:` is optional and
 
 - Checks run without the hook repository's git environment variables.
 
-[Unreleased]: https://github.com/undervoke/ytif/compare/v0.18.0...HEAD
+[Unreleased]: https://github.com/undervoke/ytif/compare/v0.19.0...HEAD
+[0.19.0]: https://github.com/undervoke/ytif/compare/v0.18.0...v0.19.0
 [0.18.0]: https://github.com/undervoke/ytif/compare/v0.17.0...v0.18.0
 [0.17.0]: https://github.com/undervoke/ytif/compare/v0.16.1...v0.17.0
 [0.16.1]: https://github.com/undervoke/ytif/compare/v0.16.0...v0.16.1
