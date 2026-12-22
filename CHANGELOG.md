@@ -7,6 +7,8 @@ module proxy may already have cached that version.
 
 ## [Unreleased]
 
+## [0.19.1] - 2026-12-22
+
 ### Security
 
 - The Pi guard could be bypassed: a call that named its command twice, in different case, was checked under one name while Pi ran the other. Agent Protocol Kit v0.2.1 now reads only the argument name each host uses.
@@ -306,7 +308,8 @@ Existing `version: 2` inventories remain compatible. `commands:` is optional and
 
 - Checks run without the hook repository's git environment variables.
 
-[Unreleased]: https://github.com/undervoke/ytif/compare/v0.19.0...HEAD
+[Unreleased]: https://github.com/undervoke/ytif/compare/v0.19.1...HEAD
+[0.19.1]: https://github.com/undervoke/ytif/compare/v0.19.0...v0.19.1
 [0.19.0]: https://github.com/undervoke/ytif/compare/v0.18.0...v0.19.0
 [0.18.0]: https://github.com/undervoke/ytif/compare/v0.17.0...v0.18.0
 [0.17.0]: https://github.com/undervoke/ytif/compare/v0.16.1...v0.17.0
