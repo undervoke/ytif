@@ -14,8 +14,8 @@ github.com/tdewolff/parse/v2 v2.8.16 h1:bLk5svUOQRkW/Y2SJ+DeENSIkZBcTIkq+Atyv5D8
 github.com/tdewolff/parse/v2 v2.8.16/go.mod h1:XdsoSFThlVIRIajAuqz1evNY7bagZS8LBOPA3aVopwQ=
 github.com/tdewolff/test v1.0.12 h1:7F21DqIajswxuche0geHdrUZRCWE4oko4b7bcmkkrxk=
 github.com/tdewolff/test v1.0.12/go.mod h1:XPuWBzvdUzhCuxWO1ojpXsyzsA5bFoS3tO/Q3kFuTG8=
-github.com/undervoke/agent-protocol-kit v0.2.0 h1:J4e2Pn2Gg5JsQxRitddWiMG5dFF+tzM6kUTi1PgZUKg=
-github.com/undervoke/agent-protocol-kit v0.2.0/go.mod h1:ptyhe1PNO5pbnywXdceM7Lst3NidkiUlrZ5JJfa0dhs=
+github.com/undervoke/agent-protocol-kit v0.2.1 h1:FnZL7n5/uHTNyGtmY4FPBd4xk7pqhLOOIaeU7yBB9uQ=
+github.com/undervoke/agent-protocol-kit v0.2.1/go.mod h1:ptyhe1PNO5pbnywXdceM7Lst3NidkiUlrZ5JJfa0dhs=
 go.yaml.in/yaml/v3 v3.0.5 h1:N6y/pJk8buWs9NY5ERU2HSMfm+IuD/OtfdAnq6kESPw=
 go.yaml.in/yaml/v3 v3.0.5/go.mod h1:HVTZu1O7/Vkt2N+BFy8Zza+lnLsABggaTM2ZpNIGuKg=
 golang.org/x/sys v0.0.0-20220715151400-c0bba94af5f8/go.mod h1:oPkhp1MJrh7nUepCBck5+mAzfO9JrbApNNgaTdGDITg=

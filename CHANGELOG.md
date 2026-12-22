@@ -7,6 +7,10 @@ module proxy may already have cached that version.
 
 ## [Unreleased]
 
+### Security
+
+- The Pi guard could be bypassed: a call that named its command twice, in different case, was checked under one name while Pi ran the other. Agent Protocol Kit v0.2.1 now reads only the argument name each host uses.
+
 ## [0.19.0] - 2026-12-21
 
 ### Changed
